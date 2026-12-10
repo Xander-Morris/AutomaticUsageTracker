@@ -4,6 +4,8 @@ import { TrackerService } from '../bindings/changeme'
 import { UsageUpdate } from '../bindings/events'
 
 type AppUsage = Record<string, number>
+type WindowUsage = Record<string, Record<string, number>>
+type Period = 'day' | 'week' | 'month' | 'year'
 
 function localDateKey(date: Date) {
   const year = date.getFullYear()
@@ -23,10 +25,32 @@ function formatDuration(totalSeconds: number) {
   return `${remainingSeconds}s`
 }
 
+function rangeFor(period: Period, anchorKey: string) {
+  const anchor = new Date(`${anchorKey}T12:00:00`)
+  const start = new Date(anchor)
+  const end = new Date(anchor)
+  if (period === 'week') {
+    const daysFromMonday = (anchor.getDay() + 6) % 7
+    start.setDate(anchor.getDate() - daysFromMonday)
+    end.setDate(start.getDate() + 6)
+  } else if (period === 'month') {
+    start.setDate(1)
+    end.setMonth(end.getMonth() + 1, 0)
+  } else if (period === 'year') {
+    start.setMonth(0, 1)
+    end.setMonth(11, 31)
+  }
+  return { start: localDateKey(start), end: localDateKey(end) }
+}
+
 function App() {
   const [usage, setUsage] = useState<AppUsage>({})
-  const usageDateRef = useRef(localDateKey(new Date()))
-  const [usageDate, setUsageDate] = useState(usageDateRef.current)
+  const [windowUsage, setWindowUsage] = useState<WindowUsage>({})
+  const [selectedApp, setSelectedApp] = useState('')
+  const [period, setPeriod] = useState<Period>('day')
+  const [anchorDate, setAnchorDate] = useState(localDateKey(new Date()))
+  const [range, setRange] = useState(() => rangeFor('day', localDateKey(new Date())))
+  const rangeRef = useRef(range)
   const [lastUpdate, setLastUpdate] = useState<number | null>(null)
   const [now, setNow] = useState(Date.now())
   const [loadError, setLoadError] = useState('')
@@ -38,48 +62,23 @@ function App() {
   useEffect(() => {
     const clock = window.setInterval(() => {
       setNow(Date.now())
-      const today = localDateKey(new Date())
-      if (today !== usageDateRef.current) {
-        usageDateRef.current = today
-        setUsageDate(today)
-        setUsage({})
-      }
     }, 1000)
     const unsubscribe = Events.On(UsageUpdate, (event) => {
-      const { date, appName, seconds } = event.data
+      const { date, appName, seconds, windowTitle } = event.data
       if (!appName || !Number.isFinite(seconds)) return
 
-      const dayChanged = date !== usageDateRef.current
-      if (dayChanged) {
-        usageDateRef.current = date
-        setUsageDate(date)
-      }
+      const activeRange = rangeRef.current
+      if (date < activeRange.start || date > activeRange.end) return
       setUsage((current) => {
-        const next = dayChanged ? {} : current
-        return { ...next, [appName]: Math.max(next[appName] ?? 0, seconds) }
+        return { ...current, [appName]: (current[appName] ?? 0) + 1 }
       })
+      if (windowTitle) setWindowUsage((current) => ({
+        ...current,
+        [appName]: { ...current[appName], [windowTitle]: (current[appName]?.[windowTitle] ?? 0) + 1 },
+      }))
       setLastUpdate(Date.now())
       setLoadError('')
     })
-
-    TrackerService.GetStats()
-      .then((stats) => {
-        if (!stats || stats.date < usageDateRef.current) return
-        const dayChanged = stats.date !== usageDateRef.current
-        usageDateRef.current = stats.date
-        setUsageDate(stats.date)
-        setUsage((current) => {
-          const initial = stats.apps ?? {}
-          return Object.fromEntries(
-            Object.entries(initial).map(([appName, seconds]) => [
-              appName,
-              Math.max(dayChanged ? 0 : current[appName] ?? 0, seconds ?? 0),
-            ]),
-          )
-        })
-        setLoadError('')
-      })
-      .catch(() => setLoadError('Could not load usage yet.'))
 
     TrackerService.GetLaunchAtLogin()
       .then(setLaunchAtLogin)
@@ -93,6 +92,20 @@ function App() {
       unsubscribe()
     }
   }, [])
+
+  useEffect(() => {
+    const nextRange = rangeFor(period, anchorDate)
+    rangeRef.current = nextRange
+    setRange(nextRange)
+    TrackerService.GetUsageRange(nextRange.start, nextRange.end)
+      .then((report) => {
+        setUsage(report?.apps ?? {})
+        setWindowUsage(report?.windows ?? {})
+        setSelectedApp('')
+        setLoadError('')
+      })
+      .catch(() => { setUsage({}); setWindowUsage({}); setLoadError('Could not load usage for this date range.') })
+  }, [period, anchorDate])
 
   const changeLaunchAtLogin = (enabled: boolean) => {
     setSavingLaunchPreference(true)
@@ -137,7 +150,7 @@ function App() {
 
         <div className="summary-grid">
           <article className="summary-card total-card">
-            <span className="summary-label">Tracked today · {usageDate}</span>
+            <span className="summary-label">Tracked {period} · {range.start}{range.start !== range.end ? ` – ${range.end}` : ''}</span>
             <strong>{formatDuration(totalSeconds)}</strong>
             <span className="summary-note">Across {apps.length} {apps.length === 1 ? 'app' : 'apps'}</span>
           </article>
@@ -155,14 +168,20 @@ function App() {
             <div className="eyebrow">BREAKDOWN</div>
             <h2 id="apps-heading">Apps</h2>
           </div>
-          <span className="app-count">{apps.length} {apps.length === 1 ? 'app' : 'apps'}</span>
+          <div className="history-filters">
+            <select aria-label="Statistics period" value={period} onChange={(event) => setPeriod(event.target.value as Period)}>
+              <option value="day">Day</option><option value="week">Week</option><option value="month">Month</option><option value="year">Year</option>
+            </select>
+            <input aria-label="Choose a date in the period" type="date" value={anchorDate} onChange={(event) => event.currentTarget.value && setAnchorDate(event.currentTarget.value)} />
+            <span className="app-count">{apps.length} {apps.length === 1 ? 'app' : 'apps'}</span>
+          </div>
         </div>
 
         <div className="app-list" aria-live="polite">
           {apps.length > 0 ? apps.map(([appName, seconds], index) => {
             const share = totalSeconds > 0 ? (seconds / totalSeconds) * 100 : 0
             return (
-              <article className="app-row" key={appName}>
+              <article className={`app-row ${selectedApp === appName ? 'is-expanded' : ''}`} key={appName} role="button" tabIndex={0} aria-expanded={selectedApp === appName} onClick={() => setSelectedApp(selectedApp === appName ? '' : appName)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedApp(selectedApp === appName ? '' : appName) } }}>
                 <span className={`app-monogram monogram-${index % 5}`} aria-hidden="true">
                   {appName.slice(0, 1).toUpperCase()}
                 </span>
@@ -176,6 +195,15 @@ function App() {
                   </div>
                 </div>
                 <span className="app-share">{Math.round(share)}%</span>
+                {selectedApp === appName && (
+                  <div className="window-breakdown">
+                    <span className="window-breakdown-heading">Window titles</span>
+                    {Object.entries(windowUsage[appName] ?? {}).sort(([, a], [, b]) => b - a).slice(0, 12).map(([title, seconds]) => (
+                      <div className="window-usage" key={title}><span title={title}>{title}</span><strong>{formatDuration(seconds)}</strong></div>
+                    ))}
+                    {!windowUsage[appName] || Object.keys(windowUsage[appName]).length === 0 ? <small>Window titles are unavailable for this app or platform.</small> : null}
+                  </div>
+                )}
               </article>
             )
           }) : (
@@ -193,7 +221,7 @@ function App() {
         <div>
           <div className="eyebrow">PREFERENCES</div>
           <h2 id="preferences-heading">Startup</h2>
-          <p>Launch the tracker when you sign in. It starts in the background.</p>
+        <p>Launch at sign in. Window titles are recorded with app usage and saved locally on this device.</p>
         </div>
         <input
           className="startup-toggle"

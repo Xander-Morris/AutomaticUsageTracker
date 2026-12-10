@@ -5,10 +5,6 @@
 // @ts-ignore: Unused imports
 import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
 
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore: Unused imports
-import * as $models from "./models.js";
-
 /**
  * CanConfigureLaunchAtLogin prevents a dev build from registering a temporary executable.
  */
@@ -24,10 +20,15 @@ export function GetLaunchAtLogin(): $CancellablePromise<boolean> {
 }
 
 /**
- * GetStats is bound to the frontend so the UI can fetch data on load
+ * GetStats reloads today's persisted data before returning the current totals.
  */
-export function GetStats(): $CancellablePromise<$models.DailyStats> {
+export function GetStats(): $CancellablePromise<{ [_ in string]?: number } | null> {
     return $Call.ByID(3974573426);
+}
+
+/** GetUsageRange returns per-app totals for inclusive local calendar dates. */
+export function GetUsageRange(startDate: string, endDate: string): $CancellablePromise<import("./models.js").UsageReport | null> {
+    return $Call.ByName("changeme.TrackerService.GetUsageRange", startDate, endDate);
 }
 
 /**

@@ -15,14 +15,21 @@ import (
 )
 
 type AppStat struct {
-	Date    string `json:"date"`
-	AppName string `json:"appName"`
-	Seconds int    `json:"seconds"`
+	Date        string `json:"date"`
+	AppName     string `json:"appName"`
+	Seconds     int    `json:"seconds"`
+	WindowTitle string `json:"windowTitle"`
 }
 
 type DailyStats struct {
-	Date string         `json:"date"`
-	Apps map[string]int `json:"apps"`
+	Date    string                    `json:"date"`
+	Apps    map[string]int            `json:"apps"`
+	Windows map[string]map[string]int `json:"windows,omitempty"`
+}
+
+type UsageReport struct {
+	Apps    map[string]int            `json:"apps"`
+	Windows map[string]map[string]int `json:"windows"`
 }
 
 type TrackerService struct {
@@ -31,13 +38,15 @@ type TrackerService struct {
 	loopDone     chan struct{}
 	mu           sync.Mutex
 	usage        map[string]int
+	windows      map[string]map[string]int
 	usageDate    string
 	startAtLogin bool
 }
 
 func NewTrackerService() *TrackerService {
 	return &TrackerService{
-		usage: make(map[string]int),
+		usage:   make(map[string]int),
+		windows: make(map[string]map[string]int),
 	}
 }
 
@@ -52,6 +61,9 @@ func (t *TrackerService) ServiceStartup(ctx context.Context, options application
 	}
 	t.usageDate = today
 	t.usage = usage
+	if saved, err := readDailyStats(today); err == nil {
+		t.windows = saved.Windows
+	}
 	loopCtx, cancel := context.WithCancel(ctx)
 	t.cancel = cancel
 	t.loopDone = make(chan struct{})
@@ -215,7 +227,7 @@ func (t *TrackerService) trackLoop(ctx context.Context) {
 				continue
 			}
 
-			activeApp := getActiveWindowProcess()
+			activeApp, windowTitle := getActiveWindowProcess()
 			if activeApp == "" {
 				continue
 			}
@@ -225,15 +237,22 @@ func (t *TrackerService) trackLoop(ctx context.Context) {
 
 			t.mu.Lock()
 			t.usage[appName]++
+			if windowTitle != "" {
+				if t.windows[appName] == nil {
+					t.windows[appName] = make(map[string]int)
+				}
+				t.windows[appName][windowTitle]++
+			}
 			currentTotal := t.usage[appName]
 			usageDate := t.usageDate
 			t.mu.Unlock()
 
 			// Push live update to the frontend via Wails Events
 			t.app.Event.Emit("usage:update", AppStat{
-				Date:    usageDate,
-				AppName: appName,
-				Seconds: currentTotal,
+				Date:        usageDate,
+				AppName:     appName,
+				Seconds:     currentTotal,
+				WindowTitle: windowTitle,
 			})
 		}
 	}
@@ -247,16 +266,22 @@ func (t *TrackerService) rolloverIfNeeded(today string) {
 	}
 	previousDate := t.usageDate
 	previousUsage := copyUsage(t.usage)
+	previousWindows := copyWindows(t.windows)
 	newUsage, err := readDailyUsage(today)
 	if err != nil {
 		log.Printf("load daily usage for %s: %v", today, err)
 	}
 	t.usageDate = today
 	t.usage = newUsage
+	newStats, statsErr := readDailyStats(today)
+	t.windows = make(map[string]map[string]int)
+	if statsErr == nil && newStats.Windows != nil {
+		t.windows = newStats.Windows
+	}
 	t.mu.Unlock()
 
 	if previousDate != "" {
-		if err := writeDailyUsage(previousDate, previousUsage); err != nil {
+		if err := writeDailyStats(previousDate, previousUsage, previousWindows); err != nil {
 			log.Printf("save daily usage for %s: %v", previousDate, err)
 		}
 	}
@@ -266,11 +291,20 @@ func (t *TrackerService) persistDailyUsage() error {
 	t.mu.Lock()
 	date := t.usageDate
 	usage := copyUsage(t.usage)
+	windowsUsage := copyWindows(t.windows)
 	t.mu.Unlock()
 	if date == "" {
 		return nil
 	}
-	return writeDailyUsage(date, usage)
+	return writeDailyStats(date, usage, windowsUsage)
+}
+
+func copyWindows(source map[string]map[string]int) map[string]map[string]int {
+	result := make(map[string]map[string]int, len(source))
+	for app, titles := range source {
+		result[app] = copyUsage(titles)
+	}
+	return result
 }
 
 func dateKey(date time.Time) string {
@@ -294,28 +328,40 @@ func dailyUsageDirectory() (string, error) {
 }
 
 func readDailyUsage(date string) (map[string]int, error) {
+	stats, err := readDailyStats(date)
+	return stats.Apps, err
+}
+
+func readDailyStats(date string) (DailyStats, error) {
 	dir, err := dailyUsageDirectory()
 	if err != nil {
-		return map[string]int{}, err
+		return DailyStats{Apps: map[string]int{}}, err
 	}
 	data, err := os.ReadFile(filepath.Join(dir, date+".json"))
 	if errors.Is(err, os.ErrNotExist) {
-		return map[string]int{}, nil
+		return DailyStats{Apps: map[string]int{}}, nil
 	}
 	if err != nil {
-		return map[string]int{}, err
+		return DailyStats{Apps: map[string]int{}}, err
 	}
 	var stats DailyStats
 	if err := json.Unmarshal(data, &stats); err != nil {
-		return map[string]int{}, err
+		return DailyStats{Apps: map[string]int{}}, err
 	}
 	if stats.Date != date || stats.Apps == nil {
-		return map[string]int{}, nil
+		return DailyStats{Apps: map[string]int{}}, nil
 	}
-	return stats.Apps, nil
+	if stats.Windows == nil {
+		stats.Windows = make(map[string]map[string]int)
+	}
+	return stats, nil
 }
 
 func writeDailyUsage(date string, usage map[string]int) error {
+	return writeDailyStats(date, usage, nil)
+}
+
+func writeDailyStats(date string, usage map[string]int, windowsUsage map[string]map[string]int) error {
 	dir, err := dailyUsageDirectory()
 	if err != nil {
 		return err
@@ -323,7 +369,7 @@ func writeDailyUsage(date string, usage map[string]int) error {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(DailyStats{Date: date, Apps: usage}, "", "  ")
+	data, err := json.MarshalIndent(DailyStats{Date: date, Apps: usage, Windows: windowsUsage}, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -347,10 +393,66 @@ func writeDailyUsage(date string, usage map[string]int) error {
 	return os.Rename(tempPath, filepath.Join(dir, date+".json"))
 }
 
-// GetStats is bound to the frontend so the UI can fetch data on load
-func (t *TrackerService) GetStats() DailyStats {
+// GetStats reloads today's persisted data before returning the current totals.
+func (t *TrackerService) GetStats() map[string]int {
+	today := dateKey(time.Now())
+	t.rolloverIfNeeded(today)
+	savedUsage, err := readDailyUsage(today)
+	if err != nil {
+		log.Printf("load daily usage for dashboard: %v", err)
+	}
+
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	for appName, seconds := range savedUsage {
+		if seconds > t.usage[appName] {
+			t.usage[appName] = seconds
+		}
+	}
+	return copyUsage(t.usage)
+}
 
-	return DailyStats{Date: t.usageDate, Apps: copyUsage(t.usage)}
+// GetUsageRange returns per-app totals for an inclusive range of local calendar dates.
+func (t *TrackerService) GetUsageRange(startDate, endDate string) (UsageReport, error) {
+	start, err := time.ParseInLocation("2006-01-02", startDate, time.Local)
+	if err != nil {
+		return UsageReport{}, fmt.Errorf("invalid start date: %w", err)
+	}
+	end, err := time.ParseInLocation("2006-01-02", endDate, time.Local)
+	if err != nil {
+		return UsageReport{}, fmt.Errorf("invalid end date: %w", err)
+	}
+	if end.Before(start) {
+		return UsageReport{}, fmt.Errorf("end date precedes start date")
+	}
+	if end.Sub(start) > 10*366*24*time.Hour {
+		return UsageReport{}, fmt.Errorf("date range is limited to ten years")
+	}
+	// Persist live totals so a query that includes today sees the latest activity.
+	today := dateKey(time.Now())
+	if today >= startDate && today <= endDate {
+		t.rolloverIfNeeded(today)
+		if err := t.persistDailyUsage(); err != nil {
+			log.Printf("save usage before range query: %v", err)
+		}
+	}
+	report := UsageReport{Apps: make(map[string]int), Windows: make(map[string]map[string]int)}
+	for day := start; !day.After(end); day = day.AddDate(0, 0, 1) {
+		stats, err := readDailyStats(dateKey(day))
+		if err != nil {
+			return UsageReport{}, fmt.Errorf("load usage for %s: %w", dateKey(day), err)
+		}
+		for app, seconds := range stats.Apps {
+			report.Apps[app] += seconds
+		}
+		for app, titles := range stats.Windows {
+			if report.Windows[app] == nil {
+				report.Windows[app] = make(map[string]int)
+			}
+			for title, seconds := range titles {
+				report.Windows[app][title] += seconds
+			}
+		}
+	}
+	return report, nil
 }

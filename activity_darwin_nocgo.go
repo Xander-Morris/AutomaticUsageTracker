@@ -4,5 +4,5 @@ package main
 
 import "time"
 
-func getActiveWindowProcess() string { return "" }
-func isUserIdle(time.Duration) bool  { return false }
+func getActiveWindowProcess() (string, string) { return "", "" }
+func isUserIdle(time.Duration) bool            { return false }

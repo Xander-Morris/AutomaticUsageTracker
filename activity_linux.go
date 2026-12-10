@@ -13,36 +13,43 @@ import (
 	"github.com/jezek/xgb/xproto"
 )
 
-func getActiveWindowProcess() string {
+func getActiveWindowProcess() (string, string) {
 	conn, err := xgb.NewConn()
 	if err != nil {
-		return ""
+		return "", ""
 	}
 	defer conn.Close()
 	root := xproto.Setup(conn).DefaultScreen(conn).Root
 	activeAtom, err := internAtom(conn, "_NET_ACTIVE_WINDOW")
 	if err != nil {
-		return ""
+		return "", ""
 	}
 	active, err := xproto.GetProperty(conn, false, root, activeAtom, xproto.AtomWindow, 0, 1).Reply()
 	if err != nil || active == nil || len(active.Value) < 4 {
-		return ""
+		return "", ""
 	}
 	window := xproto.Window(binary.NativeEndian.Uint32(active.Value[:4]))
+	title := ""
+	nameAtom, err := internAtom(conn, "_NET_WM_NAME")
+	if err == nil {
+		if property, propertyErr := xproto.GetProperty(conn, false, window, nameAtom, 0, 0, 1024).Reply(); propertyErr == nil && property != nil {
+			title = string(property.Value)
+		}
+	}
 	pidAtom, err := internAtom(conn, "_NET_WM_PID")
 	if err != nil {
-		return ""
+		return "", title
 	}
 	pidProp, err := xproto.GetProperty(conn, false, window, pidAtom, xproto.AtomCardinal, 0, 1).Reply()
 	if err != nil || pidProp == nil || len(pidProp.Value) < 4 {
-		return ""
+		return "", title
 	}
 	pid := binary.NativeEndian.Uint32(pidProp.Value[:4])
 	path, err := os.Readlink(filepath.Join("/proc", itoa(pid), "exe"))
 	if err != nil {
-		return ""
+		return "", title
 	}
-	return filepath.Base(path)
+	return filepath.Base(path), title
 }
 
 func isUserIdle(threshold time.Duration) bool {

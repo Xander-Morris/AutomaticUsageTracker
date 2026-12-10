@@ -16,13 +16,13 @@ import (
 	"unsafe"
 )
 
-func getActiveWindowProcess() string {
+func getActiveWindowProcess() (string, string) {
 	name := C.frontmost_app_name()
 	if name == nil {
-		return ""
+		return "", ""
 	}
 	defer C.free(unsafe.Pointer(name))
-	return C.GoString(name)
+	return C.GoString(name), ""
 }
 
 func isUserIdle(threshold time.Duration) bool {

@@ -5,6 +5,12 @@ export interface AppStat {
     "date": string;
     "appName": string;
     "seconds": number;
+    "windowTitle": string;
+}
+
+export interface UsageReport {
+    "apps": { [_ in string]?: number } | null;
+    "windows": { [_ in string]?: { [_ in string]?: number } } | null;
 }
 
 export interface DailyStats {
