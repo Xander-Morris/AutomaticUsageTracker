@@ -393,23 +393,33 @@ func writeDailyStats(date string, usage map[string]int, windowsUsage map[string]
 	return os.Rename(tempPath, filepath.Join(dir, date+".json"))
 }
 
-// GetStats reloads today's persisted data before returning the current totals.
-func (t *TrackerService) GetStats() map[string]int {
+// GetStats reloads today's persisted data before returning the current report.
+func (t *TrackerService) GetStats() UsageReport {
 	today := dateKey(time.Now())
 	t.rolloverIfNeeded(today)
-	savedUsage, err := readDailyUsage(today)
+	saved, err := readDailyStats(today)
 	if err != nil {
 		log.Printf("load daily usage for dashboard: %v", err)
 	}
 
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	for appName, seconds := range savedUsage {
+	for appName, seconds := range saved.Apps {
 		if seconds > t.usage[appName] {
 			t.usage[appName] = seconds
 		}
 	}
-	return copyUsage(t.usage)
+	for app, titles := range saved.Windows {
+		if t.windows[app] == nil {
+			t.windows[app] = make(map[string]int)
+		}
+		for title, seconds := range titles {
+			if seconds > t.windows[app][title] {
+				t.windows[app][title] = seconds
+			}
+		}
+	}
+	return UsageReport{Apps: copyUsage(t.usage), Windows: copyWindows(t.windows)}
 }
 
 // GetUsageRange returns per-app totals for an inclusive range of local calendar dates.

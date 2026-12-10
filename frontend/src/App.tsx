@@ -97,10 +97,17 @@ function App() {
     const nextRange = rangeFor(period, anchorDate)
     rangeRef.current = nextRange
     setRange(nextRange)
-    TrackerService.GetUsageRange(nextRange.start, nextRange.end)
+    const isToday = period === 'day' && anchorDate === localDateKey(new Date())
+    const query = isToday
+      ? TrackerService.GetStats()
+      : TrackerService.GetUsageRange(nextRange.start, nextRange.end)
+    query
       .then((report) => {
-        setUsage(report?.apps ?? {})
-        setWindowUsage(report?.windows ?? {})
+        setUsage(Object.fromEntries(Object.entries(report?.apps ?? {}).map(([appName, seconds]) => [appName, seconds ?? 0])))
+        setWindowUsage(Object.fromEntries(Object.entries(report?.windows ?? {}).map(([appName, titles]) => [
+          appName,
+          Object.fromEntries(Object.entries(titles ?? {}).map(([title, seconds]) => [title, seconds ?? 0])),
+        ])))
         setSelectedApp('')
         setLoadError('')
       })

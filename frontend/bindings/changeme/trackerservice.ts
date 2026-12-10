@@ -22,7 +22,7 @@ export function GetLaunchAtLogin(): $CancellablePromise<boolean> {
 /**
  * GetStats reloads today's persisted data before returning the current totals.
  */
-export function GetStats(): $CancellablePromise<{ [_ in string]?: number } | null> {
+export function GetStats(): $CancellablePromise<import("./models.js").UsageReport | null> {
     return $Call.ByID(3974573426);
 }
 
