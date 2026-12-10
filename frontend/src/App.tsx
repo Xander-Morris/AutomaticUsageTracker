@@ -1,9 +1,16 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Events } from '@wailsio/runtime'
 import { TrackerService } from '../bindings/changeme'
 import { UsageUpdate } from '../bindings/events'
 
 type AppUsage = Record<string, number>
+
+function localDateKey(date: Date) {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
 
 function formatDuration(totalSeconds: number) {
   const seconds = Math.max(0, Math.floor(totalSeconds))
@@ -18,6 +25,8 @@ function formatDuration(totalSeconds: number) {
 
 function App() {
   const [usage, setUsage] = useState<AppUsage>({})
+  const usageDateRef = useRef(localDateKey(new Date()))
+  const [usageDate, setUsageDate] = useState(usageDateRef.current)
   const [lastUpdate, setLastUpdate] = useState<number | null>(null)
   const [now, setNow] = useState(Date.now())
   const [loadError, setLoadError] = useState('')
@@ -27,27 +36,44 @@ function App() {
   const [settingsError, setSettingsError] = useState('')
 
   useEffect(() => {
-    const clock = window.setInterval(() => setNow(Date.now()), 1000)
+    const clock = window.setInterval(() => {
+      setNow(Date.now())
+      const today = localDateKey(new Date())
+      if (today !== usageDateRef.current) {
+        usageDateRef.current = today
+        setUsageDate(today)
+        setUsage({})
+      }
+    }, 1000)
     const unsubscribe = Events.On(UsageUpdate, (event) => {
-      const { appName, seconds } = event.data
+      const { date, appName, seconds } = event.data
       if (!appName || !Number.isFinite(seconds)) return
 
-      setUsage((current) => ({
-        ...current,
-        [appName]: Math.max(current[appName] ?? 0, seconds),
-      }))
+      const dayChanged = date !== usageDateRef.current
+      if (dayChanged) {
+        usageDateRef.current = date
+        setUsageDate(date)
+      }
+      setUsage((current) => {
+        const next = dayChanged ? {} : current
+        return { ...next, [appName]: Math.max(next[appName] ?? 0, seconds) }
+      })
       setLastUpdate(Date.now())
       setLoadError('')
     })
 
     TrackerService.GetStats()
       .then((stats) => {
+        if (!stats || stats.date < usageDateRef.current) return
+        const dayChanged = stats.date !== usageDateRef.current
+        usageDateRef.current = stats.date
+        setUsageDate(stats.date)
         setUsage((current) => {
-          const initial = stats ?? {}
+          const initial = stats.apps ?? {}
           return Object.fromEntries(
             Object.entries(initial).map(([appName, seconds]) => [
               appName,
-              Math.max(current[appName] ?? 0, seconds ?? 0),
+              Math.max(dayChanged ? 0 : current[appName] ?? 0, seconds ?? 0),
             ]),
           )
         })
@@ -111,7 +137,7 @@ function App() {
 
         <div className="summary-grid">
           <article className="summary-card total-card">
-            <span className="summary-label">Tracked this session</span>
+            <span className="summary-label">Tracked today · {usageDate}</span>
             <strong>{formatDuration(totalSeconds)}</strong>
             <span className="summary-note">Across {apps.length} {apps.length === 1 ? 'app' : 'apps'}</span>
           </article>
@@ -186,7 +212,7 @@ function App() {
       <footer className="dashboard-footer">
         <span><span className="footer-pulse" /> Updates automatically</span>
         <span>Close this window to keep tracking in the tray</span>
-        <span>Session totals reset when the app restarts</span>
+        <span>Daily totals are saved locally on this device</span>
       </footer>
     </main>
   )

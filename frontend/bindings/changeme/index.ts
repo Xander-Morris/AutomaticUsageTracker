@@ -7,5 +7,6 @@ export {
 };
 
 export type {
-    AppStat
+    AppStat,
+    DailyStats
 } from "./models.js";

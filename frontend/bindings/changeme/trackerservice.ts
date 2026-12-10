@@ -5,6 +5,10 @@
 // @ts-ignore: Unused imports
 import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as $models from "./models.js";
+
 /**
  * CanConfigureLaunchAtLogin prevents a dev build from registering a temporary executable.
  */
@@ -22,7 +26,7 @@ export function GetLaunchAtLogin(): $CancellablePromise<boolean> {
 /**
  * GetStats is bound to the frontend so the UI can fetch data on load
  */
-export function GetStats(): $CancellablePromise<{ [_ in string]?: number } | null> {
+export function GetStats(): $CancellablePromise<$models.DailyStats> {
     return $Call.ByID(3974573426);
 }
 
