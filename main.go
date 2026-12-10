@@ -125,9 +125,6 @@ func main() {
 }
 
 func configureAutomaticUpdates(app *application.App) {
-	if app.Env.Info().Debug {
-		return
-	}
 	provider, err := github.New(github.Config{
 		Repository:    githubReleaseRepository,
 		ChecksumAsset: "SHA256SUMS",
@@ -150,7 +147,7 @@ func configureAutomaticUpdates(app *application.App) {
 	go func() {
 		initialCheck := time.NewTimer(8 * time.Second)
 		defer initialCheck.Stop()
-		retry := time.NewTicker(24 * time.Hour)
+		retry := time.NewTicker(time.Hour)
 		defer retry.Stop()
 		for {
 			select {
