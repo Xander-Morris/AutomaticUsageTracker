@@ -1,0 +1,15 @@
+{
+	"fixed": {
+		"file_version": "0.1.0"
+	},
+	"info": {
+		"0409": {
+			"ProductVersion": "0.1.0",
+			"CompanyName": "Xander Morris",
+			"FileDescription": "Automatically tracks desktop app usage",
+			"LegalCopyright": "(c) 2026, Xander Morris",
+			"ProductName": "Automatic Usage Tracker",
+			"Comments": "Automatic Usage Tracker"
+		}
+	}
+}

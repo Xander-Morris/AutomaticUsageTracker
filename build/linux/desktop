@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=Automatic Usage Tracker
+Comment=Automatically tracks desktop app usage
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/automaticusagetracker %u
+Terminal=false
+Type=Application
+Icon=automaticusagetracker
+Categories=Utility;
+StartupWMClass=automaticusagetracker
+
+ 
