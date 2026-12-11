@@ -2,13 +2,13 @@
     /* Neon-night design tokens. */
     --ink: #06070f;            /* darkest base behind the image */
     --text: #f4f6fb;
-    --muted: #9aa6c0;
-    --accent: #ff4d4d;         /* Wails red */
-    --accent-2: #ff2d72;       /* pink, used in gradients */
+    --app-muted: #9aa6c0;
+    --app-accent: #ff4d4d;         /* Wails red */
+    --app-accent-2: #ff2d72;       /* pink, used in gradients */
     --glass: rgba(255, 255, 255, 0.05);
     --glass-strong: rgba(255, 255, 255, 0.08);
     --glass-border: rgba(255, 255, 255, 0.12);
-    --radius: 11px;
+    --app-radius: 11px;
     --grad: linear-gradient(135deg, #ff5a4d 0%, #ff2d72 100%);
 
     /* Golden-ratio spacing scale (φ ≈ 1.618), used for the vertical rhythm. */
@@ -57,22 +57,6 @@ body {
 .input, input[type="text"] {
     -webkit-user-select: text;
     user-select: text;
-}
-
-/* ----- Background layer ----------------------------------------------------
-   A fixed, full-viewport layer rather than `background-attachment: fixed`
-   (which iOS WKWebView ignores / renders janky). A dark gradient is layered
-   over the photo so foreground text stays legible. On desktop the gradient is
-   weighted to the left, where the content sits. */
-.bg {
-    position: fixed;
-    inset: 0;
-    z-index: -1;
-    background:
-        linear-gradient(90deg, rgba(6, 7, 15, 0.94) 0%, rgba(6, 7, 15, 0.78) 32%,
-            rgba(6, 7, 15, 0.42) 64%, rgba(6, 7, 15, 0.30) 100%),
-        linear-gradient(0deg, rgba(6, 7, 15, 0.70) 0%, rgba(6, 7, 15, 0.10) 45%),
-        url("/bg-desktop.jpg") center / cover no-repeat;
 }
 
 body {
@@ -172,7 +156,7 @@ body {
 .subtitle {
     margin: 0 0 var(--s-5);
     max-width: 32rem;
-    color: var(--muted);
+    color: var(--app-muted);
     font-size: clamp(1.05rem, 2.9vw, 1.2rem);
     line-height: 1.55;
 }
@@ -193,7 +177,7 @@ body {
     padding: 4px 5px 4px 11px;
     background: var(--glass);
     border: 1px solid var(--glass-border);
-    border-radius: var(--radius);
+    border-radius: var(--app-radius);
     -webkit-backdrop-filter: blur(12px);
     backdrop-filter: blur(12px);
     transition: border-color 0.2s ease;
@@ -204,7 +188,7 @@ body {
     width: 23px;
     height: 23px;
     flex: 0 0 auto;
-    color: var(--muted);
+    color: var(--app-muted);
 }
 
 .input,
@@ -281,7 +265,7 @@ input[type="text"] {
     font-weight: 700;
     letter-spacing: 0.09em;
     text-transform: uppercase;
-    color: var(--muted);
+    color: var(--app-muted);
 }
 .toast-msg { min-width: 0; }
 
@@ -302,7 +286,7 @@ input[type="text"] {
     /* keep the bar off the very edge and clear of the home indicator */
     padding: 11px max(0.5rem, env(safe-area-inset-right))
              max(11px, env(safe-area-inset-bottom)) 0;
-    color: var(--muted);
+    color: var(--app-muted);
     font-size: 12.5px;
 }
 .footer-version {
@@ -324,7 +308,7 @@ input[type="text"] {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    color: var(--muted);
+    color: var(--app-muted);
     text-decoration: none;
     cursor: pointer;
     white-space: nowrap;
@@ -336,8 +320,8 @@ input[type="text"] {
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: var(--accent);
-    box-shadow: 0 0 8px var(--accent);
+    background: var(--app-accent);
+    box-shadow: 0 0 8px var(--app-accent);
 }
 
 /* ----- Usage dashboard ---------------------------------------------------- */
@@ -359,7 +343,7 @@ body {
     padding: 27px 0 20px;
 }
 
-.topbar, .brand, .tracking-status, .section-heading, .app-line,
+.topbar, .brand, .section-heading, .app-line,
 .dashboard-footer, .dashboard-footer > span {
     display: flex;
     align-items: center;
@@ -390,25 +374,7 @@ body {
     border-radius: 10px;
 }
 .brand-icon svg { width: 19px; height: 19px; }
-.brand-light { color: var(--muted); font-weight: 500; }
-
-.tracking-status {
-    gap: 8px;
-    color: var(--muted);
-    font-size: 11px;
-    letter-spacing: 0.015em;
-}
-.status-dot, .footer-pulse {
-    width: 7px;
-    height: 7px;
-    flex: 0 0 auto;
-    border-radius: 50%;
-    background: #647087;
-}
-.tracking-status.is-live .status-dot, .footer-pulse {
-    background: #56d6a1;
-    box-shadow: 0 0 10px rgba(86, 214, 161, 0.6);
-}
+.brand-light { color: var(--app-muted); font-weight: 500; }
 
 .overview { margin-top: clamp(42px, 9vh, 82px); }
 .eyebrow {
@@ -426,7 +392,7 @@ body {
 }
 .intro {
     margin: 0;
-    color: var(--muted);
+    color: var(--app-muted);
     font-size: 13px;
     line-height: 1.6;
 }
@@ -449,7 +415,7 @@ body {
     border-radius: 14px;
     box-shadow: 0 14px 40px rgba(0,0,0,.13);
 }
-.summary-label, .summary-note { color: var(--muted); font-size: 11px; }
+.summary-label, .summary-note { color: var(--app-muted); font-size: 11px; }
 .summary-card strong {
     max-width: 100%;
     overflow: hidden;
@@ -472,7 +438,7 @@ body {
     font-weight: 600;
     letter-spacing: -0.025em;
 }
-.app-count { color: var(--muted); font-size: 10px; }
+.app-count { color: var(--app-muted); font-size: 10px; }
 .app-list {
     overflow: hidden;
     background: rgba(16, 20, 33, 0.73);
@@ -511,7 +477,7 @@ body {
 .app-duration { color: #d4daea; font-size: 11px; font-variant-numeric: tabular-nums; }
 .app-progress { height: 3px; overflow: hidden; background: rgba(255,255,255,.09); border-radius: 5px; }
 .app-progress span { display: block; height: 100%; min-width: 2px; background: linear-gradient(90deg, #ff685b, #f34383); border-radius: inherit; }
-.app-share { width: 36px; flex: 0 0 auto; color: var(--muted); text-align: right; font-size: 10px; font-variant-numeric: tabular-nums; }
+.app-share { width: 36px; flex: 0 0 auto; color: var(--app-muted); text-align: right; font-size: 10px; font-variant-numeric: tabular-nums; }
 
 .empty-state {
     display: flex;
@@ -522,7 +488,7 @@ body {
 }
 .empty-icon { color: #ff829d; font-size: 26px; line-height: 1; }
 .empty-state strong { margin-top: 11px; font-size: 12px; font-weight: 600; }
-.empty-state p { max-width: 270px; margin: 6px 0 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
+.empty-state p { max-width: 270px; margin: 6px 0 0; color: var(--app-muted); font-size: 10px; line-height: 1.5; }
 .load-error { margin: 8px 0 0; color: #ff9aaa; font-size: 10px; }
 
 .preferences {
@@ -538,7 +504,11 @@ body {
     border-radius: 12px;
 }
 .preferences h2 { margin: 5px 0 3px; font-size: 13px; font-weight: 600; }
-.preferences p { margin: 0; color: var(--muted); font-size: 10px; }
+.preferences p { margin: 0; color: var(--app-muted); font-size: 10px; }
+.preferences + .preferences { margin-top: 10px; }
+.download-progress { height: 4px; margin-top: 8px; overflow: hidden; background: rgba(255,255,255,.08); border-radius: 99px; }
+.download-progress span { display: block; height: 100%; background: #cf466f; border-radius: inherit; transition: width .3s ease; }
+.preferences p.activity-status-error { margin-top: 6px; color: #ff9aaa; }
 .startup-toggle {
     width: 35px;
     height: 19px;
@@ -565,7 +535,7 @@ body {
 .startup-toggle:checked::before { transform: translateX(16px); }
 .startup-toggle:disabled { opacity: .45; cursor: not-allowed; }
 .settings-error, .settings-note { position: absolute; left: 17px; bottom: -15px; color: #ff9aaa; font-size: 9px; }
-.settings-note { color: var(--muted); }
+.settings-note { color: var(--app-muted); }
 
 .dashboard-footer {
     gap: 12px;
@@ -575,7 +545,6 @@ body {
     font-size: 9px;
 }
 .dashboard-footer > span { gap: 7px; }
-.footer-pulse { width: 5px; height: 5px; }
 
 @media (max-width: 640px) {
     .dashboard { width: min(100% - 36px, 480px); padding: max(20px, env(safe-area-inset-top)) 0 max(15px, env(safe-area-inset-bottom)); }
@@ -592,12 +561,6 @@ body {
 
 /* ----- Mobile -------------------------------------------------------------- */
 @media (max-width: 640px) {
-    .bg {
-        background:
-            linear-gradient(0deg, rgba(6, 7, 15, 0.92) 0%, rgba(6, 7, 15, 0.55) 40%,
-                rgba(6, 7, 15, 0.45) 100%),
-            url("/bg-mobile.jpg") center / cover no-repeat;
-    }
     .container { align-items: center; text-align: center; margin: 0 auto; }
     /* Stack the title onto two lines ("Wails +" / "Javascript") like the target. */
     .title-accent { display: block; }
@@ -618,7 +581,7 @@ body {
 }
 
 .history-filters { display: flex; align-items: center; gap: 8px; }
-.history-filters select, .history-filters input {
+.history-filters select, .history-filters .date-trigger {
     min-width: 0;
     padding: 7px 9px;
     color: var(--text);
@@ -628,19 +591,20 @@ body {
     font: inherit;
     font-size: 10px;
 }
-.history-filters input { color-scheme: dark; }
+.history-filters .date-trigger { cursor: pointer; }
 @media (max-width: 640px) {
     .section-heading { align-items: flex-start; gap: 10px; flex-direction: column; }
     .history-filters { width: 100%; flex-wrap: wrap; }
-    .history-filters input { flex: 1; }
+    .history-filters .date-trigger { flex: 1; }
 }
 
 .app-row { flex-wrap: wrap; cursor: pointer; }
 .app-row:focus-visible { outline: 2px solid #ff7897; outline-offset: -2px; }
 .window-breakdown { flex: 0 0 100%; padding: 3px 0 0 47px; }
-.window-breakdown-heading { display: block; margin-bottom: 7px; color: var(--muted); font-size: 9px; letter-spacing: .08em; text-transform: uppercase; }
+.window-breakdown-heading { display: block; margin-bottom: 7px; color: var(--app-muted); font-size: 9px; letter-spacing: .08em; text-transform: uppercase; }
 .window-usage { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; color: #cbd2e3; font-size: 10px; }
 .window-usage + .window-usage { border-top: 1px solid rgba(255,255,255,.05); }
 .window-usage span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.window-usage strong { flex: 0 0 auto; color: var(--muted); font-weight: 500; }
-.window-breakdown small { color: var(--muted); font-size: 9px; }
+.window-usage strong { flex: 0 0 auto; color: var(--app-muted); font-weight: 500; }
+.window-usage.is-pending span { color: var(--app-muted); font-style: italic; }
+.window-breakdown small { color: var(--app-muted); font-size: 9px; }

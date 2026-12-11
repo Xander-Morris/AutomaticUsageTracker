@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Events } from '@wailsio/runtime'
 import { TrackerService } from '../bindings/changeme'
-import { UsageUpdate } from '../bindings/events'
+import { ActivitiesStatus, ActivitiesUpdate, UsageUpdate } from '../bindings/events'
+import type { ActivityStatus } from '../bindings/changeme/models'
+import { Calendar } from '@/components/ui/calendar'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
 type AppUsage = Record<string, number>
-type WindowUsage = Record<string, Record<string, number>>
+type ActivityUsage = Record<string, Record<string, number>>
 type Period = 'day' | 'week' | 'month' | 'year'
 
 function localDateKey(date: Date) {
@@ -43,28 +46,67 @@ function rangeFor(period: Period, anchorKey: string) {
   return { start: localDateKey(start), end: localDateKey(end) }
 }
 
+function ActivityBreakdown({ appSeconds, activities, status }: {
+  appSeconds: number
+  activities: Record<string, number>
+  status: ActivityStatus | null
+}) {
+  const rows = Object.entries(activities).sort(([, a], [, b]) => b - a)
+  const labelledSeconds = rows.reduce((total, [, seconds]) => total + seconds, 0)
+  const waitingSeconds = appSeconds - labelledSeconds
+  return (
+    <div className="window-breakdown">
+      <span className="window-breakdown-heading">Activities</span>
+      {rows.slice(0, 12).map(([activity, seconds]) => (
+        <div className="window-usage" key={activity}><span title={activity}>{activity}</span><strong>{formatDuration(seconds)}</strong></div>
+      ))}
+      {status && status.state !== 'off' && waitingSeconds >= 60 && (
+        <div className="window-usage is-pending"><span>Not labelled yet</span><strong>{formatDuration(waitingSeconds)}</strong></div>
+      )}
+      {status?.state === 'off' && <small>Activity details are turned off in Preferences.</small>}
+      {status?.state === 'downloading' && <small>Downloading the activity model… {Math.floor(status.progress * 100)}%</small>}
+      {status?.state === 'error' && <small>{status.message}</small>}
+      {(status?.state === 'ready' || status?.state === 'checking') && rows.length === 0 && waitingSeconds < 60 && <small>No activity details for this app yet.</small>}
+    </div>
+  )
+}
+
 function App() {
   const [usage, setUsage] = useState<AppUsage>({})
-  const [windowUsage, setWindowUsage] = useState<WindowUsage>({})
+  const [activityUsage, setActivityUsage] = useState<ActivityUsage>({})
+  const [activityStatus, setActivityStatus] = useState<ActivityStatus | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
   const [selectedApp, setSelectedApp] = useState('')
   const [period, setPeriod] = useState<Period>('day')
   const [anchorDate, setAnchorDate] = useState(localDateKey(new Date()))
   const [range, setRange] = useState(() => rangeFor('day', localDateKey(new Date())))
   const rangeRef = useRef(range)
-  const [lastUpdate, setLastUpdate] = useState<number | null>(null)
-  const [now, setNow] = useState(Date.now())
+  const [calendarOpen, setCalendarOpen] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [launchAtLogin, setLaunchAtLogin] = useState<boolean | null>(null)
   const [canConfigureLaunchAtLogin, setCanConfigureLaunchAtLogin] = useState(false)
   const [savingLaunchPreference, setSavingLaunchPreference] = useState(false)
   const [settingsError, setSettingsError] = useState('')
+  const [activityDetails, setActivityDetails] = useState<boolean | null>(null)
+  const [savingActivityPreference, setSavingActivityPreference] = useState(false)
+  const [activityError, setActivityError] = useState('')
 
   useEffect(() => {
-    const clock = window.setInterval(() => {
-      setNow(Date.now())
-    }, 1000)
+    const refreshActivityStatus = () => {
+      TrackerService.GetActivityStatus().then(setActivityStatus).catch(() => setActivityStatus(null))
+    }
+    refreshActivityStatus()
+    TrackerService.GetActivityDetails()
+      .then(setActivityDetails)
+      .catch(() => setActivityError('Could not load the activity details preference.'))
+    const unsubscribeStatus = Events.On(ActivitiesStatus, (event) => setActivityStatus(event.data))
+    // Labels arrive in batches: reload the totals so newly labelled time shows up.
+    const unsubscribeActivities = Events.On(ActivitiesUpdate, () => {
+      refreshActivityStatus()
+      setReloadKey((key) => key + 1)
+    })
     const unsubscribe = Events.On(UsageUpdate, (event) => {
-      const { date, appName, seconds, windowTitle } = event.data
+      const { date, appName, seconds, activity } = event.data
       if (!appName || !Number.isFinite(seconds)) return
 
       const activeRange = rangeRef.current
@@ -72,11 +114,10 @@ function App() {
       setUsage((current) => {
         return { ...current, [appName]: (current[appName] ?? 0) + 1 }
       })
-      if (windowTitle) setWindowUsage((current) => ({
+      if (activity) setActivityUsage((current) => ({
         ...current,
-        [appName]: { ...current[appName], [windowTitle]: (current[appName]?.[windowTitle] ?? 0) + 1 },
+        [appName]: { ...current[appName], [activity]: (current[appName]?.[activity] ?? 0) + 1 },
       }))
-      setLastUpdate(Date.now())
       setLoadError('')
     })
 
@@ -88,10 +129,15 @@ function App() {
       .catch(() => setSettingsError('Could not load startup settings.'))
 
     return () => {
-      window.clearInterval(clock)
       unsubscribe()
+      unsubscribeActivities()
+      unsubscribeStatus()
     }
   }, [])
+
+  useEffect(() => {
+    setSelectedApp('')
+  }, [period, anchorDate])
 
   useEffect(() => {
     const nextRange = rangeFor(period, anchorDate)
@@ -104,15 +150,14 @@ function App() {
     query
       .then((report) => {
         setUsage(Object.fromEntries(Object.entries(report?.apps ?? {}).map(([appName, seconds]) => [appName, seconds ?? 0])))
-        setWindowUsage(Object.fromEntries(Object.entries(report?.windows ?? {}).map(([appName, titles]) => [
+        setActivityUsage(Object.fromEntries(Object.entries(report?.activities ?? {}).map(([appName, activities]) => [
           appName,
-          Object.fromEntries(Object.entries(titles ?? {}).map(([title, seconds]) => [title, seconds ?? 0])),
+          Object.fromEntries(Object.entries(activities ?? {}).map(([activity, seconds]) => [activity, seconds ?? 0])),
         ])))
-        setSelectedApp('')
         setLoadError('')
       })
-      .catch(() => { setUsage({}); setWindowUsage({}); setLoadError('Could not load usage for this date range.') })
-  }, [period, anchorDate])
+      .catch(() => { setUsage({}); setActivityUsage({}); setLoadError('Could not load usage for this date range.') })
+  }, [period, anchorDate, reloadKey])
 
   const changeLaunchAtLogin = (enabled: boolean) => {
     setSavingLaunchPreference(true)
@@ -125,29 +170,31 @@ function App() {
       .finally(() => setSavingLaunchPreference(false))
   }
 
+  const changeActivityDetails = (enabled: boolean) => {
+    setSavingActivityPreference(true)
+    TrackerService.SetActivityDetails(enabled)
+      .then(() => {
+        setActivityDetails(enabled)
+        setActivityError('')
+      })
+      .catch(() => setActivityError('Could not update the activity details preference.'))
+      .finally(() => setSavingActivityPreference(false))
+  }
+
   const apps = useMemo(
     () => Object.entries(usage).sort(([, a], [, b]) => b - a),
     [usage],
   )
   const totalSeconds = apps.reduce((total, [, seconds]) => total + seconds, 0)
   const topApp = apps[0]
-  const trackingRecently = lastUpdate !== null && now - lastUpdate < 5000
+  const selectedDate = new Date(`${anchorDate}T12:00:00`)
 
   return (
     <main className="dashboard">
       <header className="topbar">
         <a className="brand" href="#top" aria-label="Automatic Usage Tracker home">
-          <span className="brand-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M3 12h4l2.2-7 4.1 14 2.2-7H21" />
-            </svg>
-          </span>
           <span>Usage<span className="brand-light">Tracker</span></span>
         </a>
-        <div className={`tracking-status ${trackingRecently ? 'is-live' : ''}`}>
-          <span className="status-dot" />
-          {trackingRecently ? 'Tracking' : 'Waiting for activity'}
-        </div>
       </header>
 
       <section className="overview" id="top">
@@ -179,7 +226,22 @@ function App() {
             <select aria-label="Statistics period" value={period} onChange={(event) => setPeriod(event.target.value as Period)}>
               <option value="day">Day</option><option value="week">Week</option><option value="month">Month</option><option value="year">Year</option>
             </select>
-            <input aria-label="Choose a date in the period" type="date" value={anchorDate} onChange={(event) => event.currentTarget.value && setAnchorDate(event.currentTarget.value)} />
+            <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
+              <PopoverTrigger className="date-trigger" aria-label="Choose a date in the period">
+                {selectedDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0" align="end">
+                <Calendar
+                  mode="single"
+                  required
+                  captionLayout="dropdown"
+                  weekStartsOn={1}
+                  selected={selectedDate}
+                  defaultMonth={selectedDate}
+                  onSelect={(date) => { setAnchorDate(localDateKey(date)); setCalendarOpen(false) }}
+                />
+              </PopoverContent>
+            </Popover>
             <span className="app-count">{apps.length} {apps.length === 1 ? 'app' : 'apps'}</span>
           </div>
         </div>
@@ -203,13 +265,11 @@ function App() {
                 </div>
                 <span className="app-share">{Math.round(share)}%</span>
                 {selectedApp === appName && (
-                  <div className="window-breakdown">
-                    <span className="window-breakdown-heading">Window titles</span>
-                    {Object.entries(windowUsage[appName] ?? {}).sort(([, a], [, b]) => b - a).slice(0, 12).map(([title, seconds]) => (
-                      <div className="window-usage" key={title}><span title={title}>{title}</span><strong>{formatDuration(seconds)}</strong></div>
-                    ))}
-                    {!windowUsage[appName] || Object.keys(windowUsage[appName]).length === 0 ? <small>Window titles are unavailable for this app or platform.</small> : null}
-                  </div>
+                  <ActivityBreakdown
+                    appSeconds={seconds}
+                    activities={activityUsage[appName] ?? {}}
+                    status={activityStatus}
+                  />
                 )}
               </article>
             )
@@ -228,7 +288,7 @@ function App() {
         <div>
           <div className="eyebrow">PREFERENCES</div>
           <h2 id="preferences-heading">Startup</h2>
-        <p>Launch at sign in. Window titles are recorded with app usage and saved locally on this device.</p>
+          <p>Launch at sign in.</p>
         </div>
         <input
           className="startup-toggle"
@@ -244,8 +304,29 @@ function App() {
         )}
       </section>
 
+      <section className="preferences" aria-labelledby="activity-heading">
+        <div>
+          <h2 id="activity-heading">Activity details</h2>
+          <p>An AI model running on this computer labels what you do in each app. Window titles never leave this device and are not saved. Needs a one-time 2.5 GB download.</p>
+          {activityDetails && activityStatus?.state === 'downloading' && (
+            <div className="download-progress" role="progressbar" aria-label="Activity model download" aria-valuenow={Math.floor(activityStatus.progress * 100)} aria-valuemin={0} aria-valuemax={100}>
+              <span style={{ width: `${activityStatus.progress * 100}%` }} />
+            </div>
+          )}
+          {activityDetails && activityStatus?.state === 'error' && <p className="activity-status-error">{activityStatus.message}</p>}
+        </div>
+        <input
+          className="startup-toggle"
+          type="checkbox"
+          aria-label="Label what you do in each app with a local AI model"
+          checked={activityDetails ?? false}
+          disabled={activityDetails === null || savingActivityPreference}
+          onChange={(event) => changeActivityDetails(event.currentTarget.checked)}
+        />
+        {activityError && <span className="settings-error" role="status">{activityError}</span>}
+      </section>
+
       <footer className="dashboard-footer">
-        <span><span className="footer-pulse" /> Updates automatically</span>
         <span>Close this window to keep tracking in the tray</span>
         <span>Daily totals are saved locally on this device</span>
       </footer>

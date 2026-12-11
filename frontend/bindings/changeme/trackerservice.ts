@@ -5,11 +5,29 @@
 // @ts-ignore: Unused imports
 import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as $models from "./models.js";
+
 /**
  * CanConfigureLaunchAtLogin prevents a dev build from registering a temporary executable.
  */
 export function CanConfigureLaunchAtLogin(): $CancellablePromise<boolean> {
     return $Call.ByID(1995805694);
+}
+
+/**
+ * GetActivityDetails reports whether activity labelling is turned on.
+ */
+export function GetActivityDetails(): $CancellablePromise<boolean> {
+    return $Call.ByID(265925348);
+}
+
+/**
+ * GetActivityStatus reports what activity labelling is doing.
+ */
+export function GetActivityStatus(): $CancellablePromise<$models.ActivityStatus> {
+    return $Call.ByID(3908980608);
 }
 
 /**
@@ -20,15 +38,25 @@ export function GetLaunchAtLogin(): $CancellablePromise<boolean> {
 }
 
 /**
- * GetStats reloads today's persisted data before returning the current totals.
+ * GetStats reloads today's persisted data before returning the current report.
  */
-export function GetStats(): $CancellablePromise<import("./models.js").UsageReport | null> {
+export function GetStats(): $CancellablePromise<$models.UsageReport> {
     return $Call.ByID(3974573426);
 }
 
-/** GetUsageRange returns per-app totals for inclusive local calendar dates. */
-export function GetUsageRange(startDate: string, endDate: string): $CancellablePromise<import("./models.js").UsageReport | null> {
-    return $Call.ByName("changeme.TrackerService.GetUsageRange", startDate, endDate);
+/**
+ * GetUsageRange returns per-app totals for an inclusive range of local calendar dates.
+ */
+export function GetUsageRange(startDate: string, endDate: string): $CancellablePromise<$models.UsageReport> {
+    return $Call.ByID(2697422107, startDate, endDate);
+}
+
+/**
+ * SetActivityDetails turns activity labelling on or off. Turning it off stops
+ * any download or labelling in progress and keeps no window titles.
+ */
+export function SetActivityDetails(enabled: boolean): $CancellablePromise<void> {
+    return $Call.ByID(824431504, enabled);
 }
 
 /**

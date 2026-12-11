@@ -9,6 +9,16 @@ import type {} from "../github.com/wailsapp/wails/v3/internal/eventdata.js";
 import "../github.com/wailsapp/wails/v3/internal/eventcreate.js";
 
 /**
+ * Name of the custom event "activities:status".
+ */
+export const ActivitiesStatus = "activities:status";
+
+/**
+ * Name of the custom event "activities:update".
+ */
+export const ActivitiesUpdate = "activities:update";
+
+/**
  * Name of the custom event "usage:update".
  */
 export const UsageUpdate = "usage:update";

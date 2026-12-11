@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"runtime"
+	"slices"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -35,6 +36,8 @@ func init() {
 	// This is not required, but the binding generator will pick up registered events
 	// and provide a strongly typed JS/TS API for them.
 	application.RegisterEvent[AppStat]("usage:update")
+	application.RegisterEvent[string](ActivitiesUpdateEvent)
+	application.RegisterEvent[ActivityStatus](ActivityStatusEvent)
 }
 
 // main initializes and runs the application.
@@ -52,11 +55,25 @@ func main() {
 	// 'Assets' configures the asset server with the 'FS' variable pointing to the frontend files.
 	// 'Bind' is a list of Go struct instances. The frontend has access to the methods of these instances.
 	// 'Mac' options tailor the application when running an macOS.
+	var window *application.WebviewWindow
 	app := application.New(application.Options{
 		Name:        "AutomaticUsageTracker",
 		Description: "Automatically tracks your app usage",
 		Services: []application.Service{
 			application.NewService(NewTrackerService()),
+		},
+		// Only one tracker may run at a time. Opening the app again shows the
+		// window of the copy already in the tray, then the new process exits.
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID: "com.xander-morris.automaticusagetracker",
+			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
+				if window == nil || slices.Contains(data.Args, "--background") {
+					return
+				}
+				window.Show()
+				window.UnMinimise()
+				window.Focus()
+			},
 		},
 		Mac: application.MacOptions{
 			ActivationPolicy: application.ActivationPolicyAccessory,
@@ -80,7 +97,7 @@ func main() {
 	// 'Mac' options tailor the window when running on macOS.
 	// 'BackgroundColour' is the background colour of the window.
 	// 'URL' is the URL that will be loaded into the webview.
-	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
+	window = app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title: "Automatic Usage Tracker",
 		// Window sized to the golden ratio (1000 / 618 ≈ 1.618).
 		Width:  1000,

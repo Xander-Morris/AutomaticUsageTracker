@@ -7,7 +7,7 @@ export {
 };
 
 export type {
+    ActivityStatus,
     AppStat,
-    DailyStats,
     UsageReport
 } from "./models.js";

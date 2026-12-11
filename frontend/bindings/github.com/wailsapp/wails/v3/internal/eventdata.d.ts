@@ -12,6 +12,8 @@ import type * as main$0 from "../../../../../changeme/models.js";
 declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
+            "activities:status": main$0.ActivityStatus;
+            "activities:update": string;
             "usage:update": main$0.AppStat;
         }
     }
