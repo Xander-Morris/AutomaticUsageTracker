@@ -34,6 +34,8 @@ type DailyStats struct {
 type UsageReport struct {
 	Apps       map[string]int            `json:"apps"`
 	Activities map[string]map[string]int `json:"activities"`
+	// WebBrowsers are the apps whose activities are websites.
+	WebBrowsers []string `json:"webBrowsers"`
 }
 
 type TrackerService struct {
@@ -45,6 +47,7 @@ type TrackerService struct {
 	activities  map[string]map[string]int
 	pending     map[pendingKey]int
 	labels      map[titleKey]string
+	appKinds    map[string]appKind
 	labelStatus ActivityStatus
 	// activityEnabled is the "Activity details" preference.
 	activityEnabled bool
@@ -60,6 +63,7 @@ func NewTrackerService() *TrackerService {
 		activities:  make(map[string]map[string]int),
 		pending:     make(map[pendingKey]int),
 		labels:      make(map[titleKey]string),
+		appKinds:    make(map[string]appKind),
 		labelStatus: ActivityStatus{State: "checking"},
 		wake:        make(chan struct{}, 1),
 	}
@@ -75,8 +79,10 @@ func (t *TrackerService) ServiceStartup(ctx context.Context, options application
 		log.Printf("load daily usage: %v", err)
 	}
 	activityEnabled := loadActivityDetailsSetting()
+	appKinds := loadAppKinds()
 	t.mu.Lock()
 	t.activityEnabled = activityEnabled
+	t.appKinds = appKinds
 	if !activityEnabled {
 		t.labelStatus = ActivityStatus{State: "off"}
 	}
@@ -102,6 +108,8 @@ func (t *TrackerService) ServiceStartup(ctx context.Context, options application
 type trackerSettings struct {
 	StartAtLogin    *bool `json:"startAtLogin,omitempty"`
 	ActivityDetails *bool `json:"activityDetails,omitempty"`
+	// AppKinds is what the model said about each app it has seen.
+	AppKinds map[string]appKind `json:"appKinds,omitempty"`
 }
 
 func (t *TrackerService) initializeLaunchAtLogin() {
@@ -448,7 +456,8 @@ func (t *TrackerService) GetStats() UsageReport {
 			}
 		}
 	}
-	return UsageReport{Apps: copyUsage(t.usage), Activities: copyActivities(t.activities)}
+	activities, browsers := t.siteActivities(copyActivities(t.activities))
+	return UsageReport{Apps: copyUsage(t.usage), Activities: activities, WebBrowsers: browsers}
 }
 
 // GetUsageRange returns per-app totals for an inclusive range of local calendar dates.
@@ -490,5 +499,8 @@ func (t *TrackerService) GetUsageRange(startDate, endDate string) (UsageReport, 
 			}
 		}
 	}
+	t.mu.Lock()
+	report.Activities, report.WebBrowsers = t.siteActivities(report.Activities)
+	t.mu.Unlock()
 	return report, nil
 }

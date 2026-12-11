@@ -12,9 +12,10 @@ type AppRowProps = {
   onToggle: () => void
   activities: Record<string, number>
   activityStatus: ActivityStatus | null
+  isBrowser: boolean
 }
 
-export default function AppRow({ appName, seconds, share, colorIndex, expanded, onToggle, activities, activityStatus }: AppRowProps) {
+export default function AppRow({ appName, seconds, share, colorIndex, expanded, onToggle, activities, activityStatus, isBrowser }: AppRowProps) {
   return (
     <article
       className={`app-row ${expanded ? 'is-expanded' : ''}`}
@@ -43,7 +44,7 @@ export default function AppRow({ appName, seconds, share, colorIndex, expanded, 
       </div>
       <span className="app-share">{Math.round(share)}%</span>
       {expanded ? <ChevronUp /> : <ChevronDown />}
-      {expanded && <ActivityBreakdown appSeconds={seconds} activities={activities} status={activityStatus} />}
+      {expanded && <ActivityBreakdown appSeconds={seconds} activities={activities} status={activityStatus} isBrowser={isBrowser} />}
     </article>
   )
 }

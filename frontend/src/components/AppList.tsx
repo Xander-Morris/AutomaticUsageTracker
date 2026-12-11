@@ -6,11 +6,12 @@ type AppListProps = {
   totalSeconds: number
   activityUsage: Record<string, Record<string, number>>
   activityStatus: ActivityStatus | null
+  webBrowsers: string[]
   selectedApp: string
   onSelectApp: (appName: string) => void
 }
 
-export default function AppList({ apps, totalSeconds, activityUsage, activityStatus, selectedApp, onSelectApp }: AppListProps) {
+export default function AppList({ apps, totalSeconds, activityUsage, activityStatus, webBrowsers, selectedApp, onSelectApp }: AppListProps) {
   return (
     <div className="app-list" aria-live="polite">
       {apps.length > 0 ? apps.map(([appName, seconds], index) => (
@@ -24,6 +25,7 @@ export default function AppList({ apps, totalSeconds, activityUsage, activitySta
           onToggle={() => onSelectApp(selectedApp === appName ? '' : appName)}
           activities={activityUsage[appName] ?? {}}
           activityStatus={activityStatus}
+          isBrowser={webBrowsers.includes(appName)}
         />
       )) : (
         <div className="empty-state">

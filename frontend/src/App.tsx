@@ -17,6 +17,7 @@ function App() {
   const [usage, setUsage] = useState<AppUsage>({})
   const [activityUsage, setActivityUsage] = useState<ActivityUsage>({})
   const [activityStatus, setActivityStatus] = useState<ActivityStatus | null>(null)
+  const [webBrowsers, setWebBrowsers] = useState<string[]>([])
   const [reloadKey, setReloadKey] = useState(0)
   const [selectedApp, setSelectedApp] = useState('')
   const [period, setPeriod] = useState<Period>('day')
@@ -76,6 +77,7 @@ function App() {
           appName,
           Object.fromEntries(Object.entries(activities ?? {}).map(([activity, seconds]) => [activity, seconds ?? 0])),
         ])))
+        setWebBrowsers(report?.webBrowsers ?? [])
         setLoadError('')
       })
       .catch(() => { setUsage({}); setActivityUsage({}); setLoadError('Could not load usage for this date range.') })
@@ -116,6 +118,7 @@ function App() {
           totalSeconds={totalSeconds}
           activityUsage={activityUsage}
           activityStatus={activityStatus}
+          webBrowsers={webBrowsers}
           selectedApp={selectedApp}
           onSelectApp={setSelectedApp}
         />

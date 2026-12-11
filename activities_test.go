@@ -26,8 +26,9 @@ func useTempConfig(t *testing.T) {
 }
 
 // fakeModelServer answers like llama-server's chat endpoint, with answer's
-// guess for each title.
-func fakeModelServer(t *testing.T, answer func(title string) activityGuess) *llamaServer {
+// guess for each title. It says the apps in browsers are web browsers named
+// "Google Chrome", and no other app is.
+func fakeModelServer(t *testing.T, answer func(title string) activityGuess, browsers ...string) *llamaServer {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/chat/completions" {
@@ -41,6 +42,7 @@ func fakeModelServer(t *testing.T, answer func(title string) activityGuess) *lla
 			ResponseFormat struct {
 				Type       string `json:"type"`
 				JSONSchema struct {
+					Name   string          `json:"name"`
 					Schema json.RawMessage `json:"schema"`
 				} `json:"json_schema"`
 			} `json:"response_format"`
@@ -49,6 +51,24 @@ func fakeModelServer(t *testing.T, answer func(title string) activityGuess) *lla
 		json.NewDecoder(r.Body).Decode(&request)
 		if request.ResponseFormat.Type != "json_schema" || request.Kwargs["enable_thinking"] {
 			t.Errorf("unexpected request options: %+v", request)
+		}
+		reply := func(content []byte) {
+			json.NewEncoder(w).Encode(map[string]any{
+				"choices": []any{map[string]any{"message": map[string]string{"content": "<think>\n</think>\n" + string(content)}}},
+			})
+		}
+		if request.ResponseFormat.JSONSchema.Name == "app_kind" {
+			var prompt struct {
+				App string `json:"app"`
+			}
+			json.Unmarshal([]byte(request.Messages[1].Content), &prompt)
+			kind := appKind{Name: prompt.App}
+			if containsString(browsers, prompt.App) {
+				kind = appKind{Browser: true, Name: "Google Chrome"}
+			}
+			content, _ := json.Marshal(kind)
+			reply(content)
+			return
 		}
 		if !strings.Contains(string(request.ResponseFormat.JSONSchema.Schema), `"enum"`) {
 			t.Errorf("schema has no action list: %s", request.ResponseFormat.JSONSchema.Schema)
@@ -68,9 +88,7 @@ func fakeModelServer(t *testing.T, answer func(title string) activityGuess) *lla
 			guesses[i] = answer(title)
 		}
 		content, _ := json.Marshal(map[string]any{"activities": guesses})
-		json.NewEncoder(w).Encode(map[string]any{
-			"choices": []any{map[string]any{"message": map[string]string{"content": "<think>\n</think>\n" + string(content)}}},
-		})
+		reply(content)
 	}))
 	t.Cleanup(server.Close)
 	exited := make(chan struct{})

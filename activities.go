@@ -41,10 +41,11 @@ type ActivityStatus struct {
 	Message  string  `json:"message"`
 }
 
-// activityLabeler names the action and place of window titles; in the app it
-// is a llama.cpp server.
+// activityLabeler names the action and place of window titles, and says
+// which apps are web browsers; in the app it is a llama.cpp server.
 type activityLabeler interface {
-	labelTitles(ctx context.Context, app string, titles, knownPlaces []string) ([]activityGuess, error)
+	labelTitles(ctx context.Context, app string, browser bool, titles, knownPlaces []string) ([]activityGuess, error)
+	classifyApp(ctx context.Context, app string, titles []string) (appKind, error)
 	stop()
 }
 
@@ -295,10 +296,25 @@ func (t *TrackerService) labelPending(ctx context.Context) {
 
 	labeled := make(map[titleKey]string)
 	for app, titles := range titlesByApp {
+		kind, ok := t.appKind(ctx, server, app, titles)
+		if !ok {
+			if ctx.Err() != nil {
+				return
+			}
+			continue
+		}
 		known := t.knownPlaces(app)
 		for start := 0; start < len(titles); start += labelBatchSize {
 			batch := titles[start:min(start+labelBatchSize, len(titles))]
-			guesses, err := server.labelTitles(ctx, app, batch, known)
+			prompts := batch
+			if kind.Browser {
+				// The browser's name in every title would otherwise be taken for the site.
+				prompts = make([]string, len(batch))
+				for i, title := range batch {
+					prompts[i] = stripAppName(title, kind.Name)
+				}
+			}
+			guesses, err := server.labelTitles(ctx, app, kind.Browser, prompts, known)
 			if err != nil {
 				if ctx.Err() != nil {
 					return
@@ -308,7 +324,12 @@ func (t *TrackerService) labelPending(ctx context.Context) {
 			}
 			for i, title := range batch {
 				// New places join the known list, so later titles reuse their spelling.
-				label, place := buildActivityLabel(guesses[i], known)
+				var label, place string
+				if kind.Browser {
+					label, place = buildSiteLabel(guesses[i], known, kind.Name)
+				} else {
+					label, place = buildActivityLabel(guesses[i], known)
+				}
 				labeled[titleKey{app, title}] = label
 				if place != "" && !containsString(known, place) {
 					known = append(known, place)
@@ -339,6 +360,38 @@ func (t *TrackerService) labelPending(ctx context.Context) {
 	t.emitActivitiesUpdate()
 }
 
+// appKind returns what the model said about an app, asking it the first time
+// the app is seen and saving the answer. It reports false if the model could
+// not answer, so the app's titles wait for a later round.
+func (t *TrackerService) appKind(ctx context.Context, server activityLabeler, app string, titles []string) (appKind, bool) {
+	t.mu.Lock()
+	kind, ok := t.appKinds[app]
+	t.mu.Unlock()
+	if ok {
+		return kind, true
+	}
+	kind, err := server.classifyApp(ctx, app, titles[:min(kindSampleTitles, len(titles))])
+	if err != nil {
+		if ctx.Err() == nil {
+			log.Printf("classify %s: %v", app, err)
+		}
+		return appKind{}, false
+	}
+	kind.Name = strings.TrimSpace(kind.Name)
+	t.mu.Lock()
+	t.appKinds[app] = kind
+	t.mu.Unlock()
+	if err := updateSettings(func(settings *trackerSettings) {
+		if settings.AppKinds == nil {
+			settings.AppKinds = make(map[string]appKind)
+		}
+		settings.AppKinds[app] = kind
+	}); err != nil {
+		log.Printf("save app kind for %s: %v", app, err)
+	}
+	return kind, true
+}
+
 // knownPlaces lists the places in an app's labels for today, most used first,
 // so the model and buildActivityLabel reuse their spelling.
 func (t *TrackerService) knownPlaces(app string) []string {
@@ -348,10 +401,19 @@ func (t *TrackerService) knownPlaces(app string) []string {
 	seconds := make(map[string]int)
 	spelling := make(map[string]string)
 	spellingSeconds := make(map[string]int)
+	kind := t.appKinds[app]
 	for activity, activitySeconds := range t.activities[app] {
-		place, ok := placeFromLabel(activity)
-		if !ok {
-			continue
+		var place string
+		if kind.Browser {
+			place = browserSite(activity, kind.Name)
+			if place == unlabeledActivity || place == unknownSite {
+				continue
+			}
+		} else {
+			var ok bool
+			if place, ok = placeFromLabel(activity); !ok {
+				continue
+			}
 		}
 		key := strings.ToLower(place)
 		seconds[key] += activitySeconds

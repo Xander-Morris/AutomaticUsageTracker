@@ -5,15 +5,16 @@ type ActivityBreakdownProps = {
   appSeconds: number
   activities: Record<string, number>
   status: ActivityStatus | null
+  isBrowser: boolean
 }
 
-export default function ActivityBreakdown({ appSeconds, activities, status }: ActivityBreakdownProps) {
+export default function ActivityBreakdown({ appSeconds, activities, status, isBrowser }: ActivityBreakdownProps) {
   const rows = Object.entries(activities).sort(([, a], [, b]) => b - a)
   const labelledSeconds = rows.reduce((total, [, seconds]) => total + seconds, 0)
   const waitingSeconds = appSeconds - labelledSeconds
   return (
     <div className="window-breakdown">
-      <span className="window-breakdown-heading">Activities</span>
+      <span className="window-breakdown-heading">{isBrowser ? 'Sites' : 'Activities'}</span>
       {rows.slice(0, 12).map(([activity, seconds]) => (
         <div className="window-usage" key={activity}><span title={activity}>{activity}</span><strong>{formatDuration(seconds)}</strong></div>
       ))}

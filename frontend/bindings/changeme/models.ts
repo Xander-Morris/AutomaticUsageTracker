@@ -32,4 +32,9 @@ export interface AppStat {
 export interface UsageReport {
     "apps": { [_ in string]?: number } | null;
     "activities": { [_ in string]?: { [_ in string]?: number } | null } | null;
+
+    /**
+     * WebBrowsers are the apps whose activities are websites.
+     */
+    "webBrowsers": string[] | null;
 }
