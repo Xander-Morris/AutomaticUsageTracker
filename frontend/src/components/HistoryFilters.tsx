@@ -11,7 +11,7 @@ type HistoryFiltersProps = {
   appCount: number
 }
 
-export function HistoryFilters({ period, onPeriodChange, anchorDate, onAnchorDateChange, appCount }: HistoryFiltersProps) {
+export default function HistoryFilters({ period, onPeriodChange, anchorDate, onAnchorDateChange, appCount }: HistoryFiltersProps) {
   const [calendarOpen, setCalendarOpen] = useState(false)
   const selectedDate = new Date(`${anchorDate}T12:00:00`)
 

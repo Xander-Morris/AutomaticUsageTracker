@@ -4,11 +4,11 @@ import { TrackerService } from '../bindings/changeme'
 import { ActivitiesStatus, ActivitiesUpdate, UsageUpdate } from '../bindings/events'
 import type { ActivityStatus } from '../bindings/changeme/models'
 import { localDateKey, rangeFor, type Period } from '@/lib/time'
-import { Overview } from '@/components/Overview'
-import { HistoryFilters } from '@/components/HistoryFilters'
-import { AppList } from '@/components/AppList'
-import { StartupPreference } from '@/components/StartupPreference'
-import { ActivityPreference } from '@/components/ActivityPreference'
+import Overview from '@/components/Overview'
+import HistoryFilters from '@/components/HistoryFilters'
+import AppList from '@/components/AppList'
+import StartupPreference from '@/components/StartupPreference'
+import ActivityPreference from '@/components/ActivityPreference'
 
 type AppUsage = Record<string, number>
 type ActivityUsage = Record<string, Record<string, number>>

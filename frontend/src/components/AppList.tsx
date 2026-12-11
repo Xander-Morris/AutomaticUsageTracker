@@ -1,5 +1,5 @@
 import type { ActivityStatus } from '../../bindings/changeme/models'
-import { AppRow } from './AppRow'
+import AppRow from './AppRow'
 
 type AppListProps = {
   apps: [string, number][]
@@ -10,7 +10,7 @@ type AppListProps = {
   onSelectApp: (appName: string) => void
 }
 
-export function AppList({ apps, totalSeconds, activityUsage, activityStatus, selectedApp, onSelectApp }: AppListProps) {
+export default function AppList({ apps, totalSeconds, activityUsage, activityStatus, selectedApp, onSelectApp }: AppListProps) {
   return (
     <div className="app-list" aria-live="polite">
       {apps.length > 0 ? apps.map(([appName, seconds], index) => (

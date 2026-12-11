@@ -7,7 +7,7 @@ type OverviewProps = {
   totalSeconds: number
 }
 
-export function Overview({ period, range, apps, totalSeconds }: OverviewProps) {
+export default function Overview({ period, range, apps, totalSeconds }: OverviewProps) {
   const topApp = apps[0]
   return (
     <section className="overview" id="top">

@@ -7,7 +7,7 @@ type ActivityBreakdownProps = {
   status: ActivityStatus | null
 }
 
-export function ActivityBreakdown({ appSeconds, activities, status }: ActivityBreakdownProps) {
+export default function ActivityBreakdown({ appSeconds, activities, status }: ActivityBreakdownProps) {
   const rows = Object.entries(activities).sort(([, a], [, b]) => b - a)
   const labelledSeconds = rows.reduce((total, [, seconds]) => total + seconds, 0)
   const waitingSeconds = appSeconds - labelledSeconds

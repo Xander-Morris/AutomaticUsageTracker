@@ -1,7 +1,7 @@
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import type { ActivityStatus } from '../../bindings/changeme/models'
 import { formatDuration } from '@/lib/time'
-import { ActivityBreakdown } from './ActivityBreakdown'
+import ActivityBreakdown from './ActivityBreakdown'
 
 type AppRowProps = {
   appName: string
@@ -14,7 +14,7 @@ type AppRowProps = {
   activityStatus: ActivityStatus | null
 }
 
-export function AppRow({ appName, seconds, share, colorIndex, expanded, onToggle, activities, activityStatus }: AppRowProps) {
+export default function AppRow({ appName, seconds, share, colorIndex, expanded, onToggle, activities, activityStatus }: AppRowProps) {
   return (
     <article
       className={`app-row ${expanded ? 'is-expanded' : ''}`}

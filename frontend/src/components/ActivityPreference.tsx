@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { TrackerService } from '../../bindings/changeme'
 import type { ActivityStatus } from '../../bindings/changeme/models'
 
-export function ActivityPreference({ status }: { status: ActivityStatus | null }) {
+export default function ActivityPreference({ status }: { status: ActivityStatus | null }) {
   const [enabled, setEnabled] = useState<boolean | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { TrackerService } from '../../bindings/changeme'
 
-export function StartupPreference() {
+export default function StartupPreference() {
   const [launchAtLogin, setLaunchAtLogin] = useState<boolean | null>(null)
   const [canConfigure, setCanConfigure] = useState(false)
   const [saving, setSaving] = useState(false)
