@@ -112,6 +112,7 @@ func main() {
 		BackgroundColour: windowBackground(true),
 		URL:              "/",
 		Hidden:           startInBackground,
+		StartState: application.WindowStateFullscreen,
 	})
 	// The system theme is only readable once the app is running.
 	matchSystemTheme := func(*application.ApplicationEvent) {
