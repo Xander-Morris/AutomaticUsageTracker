@@ -86,7 +86,8 @@ body {
 #app, #root { display: contents; }
 
 /* Interactive elements: clickable (not draggable) and, for the input, selectable. */
-.brand-mark, .brand-badge, .input-box, .btn, .footer-docs, .toast {
+.brand-mark, .brand-badge, .input-box, .btn, .footer-docs, .toast,
+button, select, input, [role="button"], .app-row {
     --wails-draggable: no-drag;
 }
 .input, input[type="text"] {

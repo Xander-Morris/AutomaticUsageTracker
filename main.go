@@ -42,6 +42,8 @@ func init() {
 
 // main initializes and runs the application.
 func main() {
+	setTaskbarIdentity()
+
 	startInBackground := false
 	for _, arg := range os.Args[1:] {
 		if arg == "--background" {
