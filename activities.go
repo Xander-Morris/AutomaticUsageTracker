@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -40,9 +41,10 @@ type ActivityStatus struct {
 	Message  string  `json:"message"`
 }
 
-// activityLabeler labels window titles; in the app it is a llama.cpp server.
+// activityLabeler names the action and place of window titles; in the app it
+// is a llama.cpp server.
 type activityLabeler interface {
-	labelTitles(ctx context.Context, app string, titles, known []string) ([]string, error)
+	labelTitles(ctx context.Context, app string, titles, knownPlaces []string) ([]activityGuess, error)
 	stop()
 }
 
@@ -293,10 +295,10 @@ func (t *TrackerService) labelPending(ctx context.Context) {
 
 	labeled := make(map[titleKey]string)
 	for app, titles := range titlesByApp {
-		known := t.knownActivities(app)
+		known := t.knownPlaces(app)
 		for start := 0; start < len(titles); start += labelBatchSize {
 			batch := titles[start:min(start+labelBatchSize, len(titles))]
-			labels, err := server.labelTitles(ctx, app, batch, known)
+			guesses, err := server.labelTitles(ctx, app, batch, known)
 			if err != nil {
 				if ctx.Err() != nil {
 					return
@@ -305,9 +307,11 @@ func (t *TrackerService) labelPending(ctx context.Context) {
 				continue
 			}
 			for i, title := range batch {
-				labeled[titleKey{app, title}] = labels[i]
-				if !containsString(known, labels[i]) {
-					known = append(known, labels[i])
+				// New places join the known list, so later titles reuse their spelling.
+				label, place := buildActivityLabel(guesses[i], known)
+				labeled[titleKey{app, title}] = label
+				if place != "" && !containsString(known, place) {
+					known = append(known, place)
 				}
 			}
 		}
@@ -335,20 +339,43 @@ func (t *TrackerService) labelPending(ctx context.Context) {
 	t.emitActivitiesUpdate()
 }
 
-// knownActivities lists an app's existing labels, most used first, so the model reuses them.
-func (t *TrackerService) knownActivities(app string) []string {
+// knownPlaces lists the places in an app's labels for today, most used first,
+// so the model and buildActivityLabel reuse their spelling.
+func (t *TrackerService) knownPlaces(app string) []string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	activities := t.activities[app]
-	known := make([]string, 0, len(activities))
-	for activity := range activities {
-		if activity != unlabeledActivity {
-			known = append(known, activity)
+	// Places that differ only in capitals count as one, spelled as in their most used label.
+	seconds := make(map[string]int)
+	spelling := make(map[string]string)
+	spellingSeconds := make(map[string]int)
+	for activity, activitySeconds := range t.activities[app] {
+		place, ok := placeFromLabel(activity)
+		if !ok {
+			continue
+		}
+		key := strings.ToLower(place)
+		seconds[key] += activitySeconds
+		if _, seen := spelling[key]; !seen || activitySeconds > spellingSeconds[key] {
+			spelling[key] = place
+			spellingSeconds[key] = activitySeconds
 		}
 	}
-	sort.Slice(known, func(i, j int) bool { return activities[known[i]] > activities[known[j]] })
-	if len(known) > maxKnownLabels {
-		known = known[:maxKnownLabels]
+	keys := make([]string, 0, len(seconds))
+	for key := range seconds {
+		keys = append(keys, key)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if seconds[keys[i]] != seconds[keys[j]] {
+			return seconds[keys[i]] > seconds[keys[j]]
+		}
+		return keys[i] < keys[j]
+	})
+	if len(keys) > maxKnownLabels {
+		keys = keys[:maxKnownLabels]
+	}
+	known := make([]string, len(keys))
+	for i, key := range keys {
+		known[i] = spelling[key]
 	}
 	return known
 }

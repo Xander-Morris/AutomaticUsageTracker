@@ -16,18 +16,41 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 )
 
 const labelSystemPrompt = `You label desktop activity for a private time tracker that runs entirely on the user's computer.
-For each window title, write a short label (2 to 6 words) saying what the user was doing in that app.
-Good labels: "Coding: AutomaticUsageTracker", "Watching YouTube", "Reading docs: Go", "Messaging", "Email", "Browsing: Reddit", "Editing spreadsheet".
-Name a project, website, game or topic when it makes the label more useful.
-Never include people's names, message or email contents or subjects, account or order numbers, the names of personal documents, or anything else private: use a general label such as "Messaging" or "Email" instead.
-Reuse one of the existing labels whenever it fits, spelled exactly the same.
-Return exactly one label per title, in the same order as the titles.`
+For each window title, give the action (one word from the allowed list) and the place.
+The place is the website, project, game or community. For Reddit it is "Reddit r/<subreddit>". For other websites it is the site name. The place is never the title or topic of a post, thread, video, page or search.
+Reading or scrolling through a discussion is Browsing or Reading, not posting or discussing.
+Use an empty place for email, chats and anything private: people's names, message or email contents or subjects, account or order numbers, personal document names.
+Reuse one of the existing places, spelled exactly the same, whenever it is the same place.
+Examples: {"action":"Browsing","place":"Reddit r/redscarepod"}, {"action":"Watching","place":"YouTube"}, {"action":"Coding","place":"AutomaticUsageTracker"}, {"action":"Email","place":""}, {"action":"Messaging","place":""}.
+Return exactly one entry per title, in the same order as the titles.`
 
-var labelSchema = json.RawMessage(`{"type":"object","properties":{"activities":{"type":"array","items":{"type":"string"}}},"required":["activities"]}`)
+// labelSchema makes the model answer with an action from activityActions and a place.
+var labelSchema = func() json.RawMessage {
+	schema, err := json.Marshal(map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"activities": map[string]any{
+				"type": "array",
+				"items": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"action": map[string]any{"type": "string", "enum": activityActions},
+						"place":  map[string]any{"type": "string"},
+					},
+					"required": []string{"action", "place"},
+				},
+			},
+		},
+		"required": []string{"activities"},
+	})
+	if err != nil {
+		panic(err)
+	}
+	return schema
+}()
 
 const serverStartTimeout = 2 * time.Minute
 
@@ -124,9 +147,9 @@ func (s *llamaServer) stop() {
 	}
 }
 
-// labelTitles asks the model for one activity label per window title.
-func (s *llamaServer) labelTitles(ctx context.Context, app string, titles, known []string) ([]string, error) {
-	labels, err := s.requestLabels(ctx, app, titles, known)
+// labelTitles asks the model for one action and place per window title.
+func (s *llamaServer) labelTitles(ctx context.Context, app string, titles, knownPlaces []string) ([]activityGuess, error) {
+	labels, err := s.requestLabels(ctx, app, titles, knownPlaces)
 	if err == nil && len(labels) == len(titles) {
 		return labels, nil
 	}
@@ -137,9 +160,9 @@ func (s *llamaServer) labelTitles(ctx context.Context, app string, titles, known
 		return nil, err
 	}
 	// A batch that came back malformed is retried one title at a time.
-	labels = make([]string, 0, len(titles))
+	labels = make([]activityGuess, 0, len(titles))
 	for _, title := range titles {
-		single, err := s.requestLabels(ctx, app, []string{title}, known)
+		single, err := s.requestLabels(ctx, app, []string{title}, knownPlaces)
 		if err != nil {
 			return nil, err
 		}
@@ -153,8 +176,8 @@ func (s *llamaServer) labelTitles(ctx context.Context, app string, titles, known
 
 var thinkBlock = regexp.MustCompile(`(?s)<think>.*?</think>`)
 
-func (s *llamaServer) requestLabels(ctx context.Context, app string, titles, known []string) ([]string, error) {
-	prompt, err := json.Marshal(map[string]any{"app": app, "existingLabels": known, "titles": titles})
+func (s *llamaServer) requestLabels(ctx context.Context, app string, titles, knownPlaces []string) ([]activityGuess, error) {
+	prompt, err := json.Marshal(map[string]any{"app": app, "existingPlaces": knownPlaces, "titles": titles})
 	if err != nil {
 		return nil, err
 	}
@@ -205,27 +228,12 @@ func (s *llamaServer) requestLabels(ctx context.Context, app string, titles, kno
 	}
 	content := strings.TrimSpace(thinkBlock.ReplaceAllString(reply.Choices[0].Message.Content, ""))
 	var result struct {
-		Activities []string `json:"activities"`
+		Activities []activityGuess `json:"activities"`
 	}
 	if err := json.Unmarshal([]byte(content), &result); err != nil {
 		return nil, fmt.Errorf("parse model output: %w", err)
 	}
-	for i, label := range result.Activities {
-		result.Activities[i] = cleanLabel(label)
-	}
 	return result.Activities, nil
-}
-
-func cleanLabel(label string) string {
-	label = strings.Join(strings.Fields(label), " ")
-	label = strings.Trim(label, `"'.`)
-	if utf8.RuneCountInString(label) > 48 {
-		label = strings.TrimSpace(string([]rune(label)[:48]))
-	}
-	if label == "" {
-		return "Other"
-	}
-	return label
 }
 
 func freeLoopbackPort() (int, error) {

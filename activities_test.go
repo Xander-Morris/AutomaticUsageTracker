@@ -25,8 +25,9 @@ func useTempConfig(t *testing.T) {
 	t.Setenv("HOME", dir)
 }
 
-// fakeModelServer answers like llama-server's chat endpoint, labelling every title.
-func fakeModelServer(t *testing.T, label string) *llamaServer {
+// fakeModelServer answers like llama-server's chat endpoint, with answer's
+// guess for each title.
+func fakeModelServer(t *testing.T, answer func(title string) activityGuess) *llamaServer {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/chat/completions" {
@@ -38,7 +39,10 @@ func fakeModelServer(t *testing.T, label string) *llamaServer {
 				Content string `json:"content"`
 			} `json:"messages"`
 			ResponseFormat struct {
-				Type string `json:"type"`
+				Type       string `json:"type"`
+				JSONSchema struct {
+					Schema json.RawMessage `json:"schema"`
+				} `json:"json_schema"`
 			} `json:"response_format"`
 			Kwargs map[string]bool `json:"chat_template_kwargs"`
 		}
@@ -46,15 +50,24 @@ func fakeModelServer(t *testing.T, label string) *llamaServer {
 		if request.ResponseFormat.Type != "json_schema" || request.Kwargs["enable_thinking"] {
 			t.Errorf("unexpected request options: %+v", request)
 		}
-		var prompt struct {
-			Titles []string `json:"titles"`
+		if !strings.Contains(string(request.ResponseFormat.JSONSchema.Schema), `"enum"`) {
+			t.Errorf("schema has no action list: %s", request.ResponseFormat.JSONSchema.Schema)
 		}
+		var prompt map[string]json.RawMessage
 		json.Unmarshal([]byte(request.Messages[1].Content), &prompt)
-		labels := make([]string, len(prompt.Titles))
-		for i := range labels {
-			labels[i] = label
+		if _, ok := prompt["existingPlaces"]; !ok {
+			t.Errorf("prompt has no existingPlaces: %s", request.Messages[1].Content)
 		}
-		content, _ := json.Marshal(map[string]any{"activities": labels})
+		if _, ok := prompt["existingLabels"]; ok {
+			t.Errorf("prompt still sends existingLabels: %s", request.Messages[1].Content)
+		}
+		var titles []string
+		json.Unmarshal(prompt["titles"], &titles)
+		guesses := make([]activityGuess, len(titles))
+		for i, title := range titles {
+			guesses[i] = answer(title)
+		}
+		content, _ := json.Marshal(map[string]any{"activities": guesses})
 		json.NewEncoder(w).Encode(map[string]any{
 			"choices": []any{map[string]any{"message": map[string]string{"content": "<think>\n</think>\n" + string(content)}}},
 		})
@@ -82,7 +95,7 @@ func stubModel(t *testing.T, labeler activityLabeler) *int {
 
 func TestLabelPendingSavesLabelsNotTitles(t *testing.T) {
 	useTempConfig(t)
-	starts := stubModel(t, fakeModelServer(t, "Coding: Tracker"))
+	starts := stubModel(t, fakeModelServer(t, func(string) activityGuess { return activityGuess{"Coding", "Tracker"} }))
 
 	tracker := NewTrackerService()
 	tracker.activityEnabled = true
@@ -126,6 +139,39 @@ func TestLabelPendingSavesLabelsNotTitles(t *testing.T) {
 	}
 	if !strings.Contains(string(saved), "Coding: Tracker") {
 		t.Fatalf("label missing from saved file: %s", saved)
+	}
+}
+
+func TestLabelPendingReusesSavedPlace(t *testing.T) {
+	useTempConfig(t)
+	stubModel(t, fakeModelServer(t, func(string) activityGuess { return activityGuess{"Browsing", "reddit r/RedScarePod"} }))
+	tracker := NewTrackerService()
+	tracker.activityEnabled = true
+	tracker.usageDate = "2026-12-10"
+	addSeconds(tracker.activities, "chrome.exe", "Browsing: Reddit r/redscarepod", 30)
+	for _, title := range []string{"executive dysfunction : r/redscarepod", "Search results - r/redscarepod"} {
+		tracker.recordTitle("chrome.exe", title)
+	}
+	tracker.labelPending(context.Background())
+	if got := tracker.activities["chrome.exe"]; len(got) != 1 || got["Browsing: Reddit r/redscarepod"] != 32 {
+		t.Fatalf("activities = %v", got)
+	}
+}
+
+func TestLabelPendingMergesPlacesWithinRound(t *testing.T) {
+	useTempConfig(t)
+	places := map[string]string{"a": "Redscarepod", "b": "redscarepod"}
+	stubModel(t, fakeModelServer(t, func(title string) activityGuess { return activityGuess{"Browsing", places[title]} }))
+	tracker := NewTrackerService()
+	tracker.activityEnabled = true
+	tracker.usageDate = "2026-12-10"
+	tracker.recordTitle("chrome.exe", "a")
+	tracker.recordTitle("chrome.exe", "b")
+	tracker.labelPending(context.Background())
+	// Pending titles are unordered, so either spelling may come first.
+	got := tracker.activities["chrome.exe"]
+	if len(got) != 1 || got["Browsing: Redscarepod"]+got["Browsing: redscarepod"] != 2 {
+		t.Fatalf("activities = %v", got)
 	}
 }
 

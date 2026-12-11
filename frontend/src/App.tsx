@@ -5,6 +5,7 @@ import { ActivitiesStatus, ActivitiesUpdate, UsageUpdate } from '../bindings/eve
 import type { ActivityStatus } from '../bindings/changeme/models'
 import { Calendar } from '@/components/ui/calendar'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { ChevronDown, ChevronUp } from "lucide-react";
 
 type AppUsage = Record<string, number>
 type ActivityUsage = Record<string, Record<string, number>>
@@ -249,6 +250,7 @@ function App() {
         <div className="app-list" aria-live="polite">
           {apps.length > 0 ? apps.map(([appName, seconds], index) => {
             const share = totalSeconds > 0 ? (seconds / totalSeconds) * 100 : 0
+
             return (
               <article className={`app-row ${selectedApp === appName ? 'is-expanded' : ''}`} key={appName} role="button" tabIndex={0} aria-expanded={selectedApp === appName} onClick={() => setSelectedApp(selectedApp === appName ? '' : appName)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedApp(selectedApp === appName ? '' : appName) } }}>
                 <span className={`app-monogram monogram-${index % 5}`} aria-hidden="true">
@@ -264,13 +266,16 @@ function App() {
                   </div>
                 </div>
                 <span className="app-share">{Math.round(share)}%</span>
-                {selectedApp === appName && (
+                {selectedApp === appName ? (
+                  <>
+                  <ChevronUp/>
                   <ActivityBreakdown
                     appSeconds={seconds}
                     activities={activityUsage[appName] ?? {}}
                     status={activityStatus}
                   />
-                )}
+                  </>
+                ) : (<ChevronDown/>)}
               </article>
             )
           }) : (

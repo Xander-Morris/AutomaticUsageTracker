@@ -107,10 +107,16 @@ func main() {
 			Backdrop:                application.MacBackdropTranslucent,
 			TitleBar:                application.MacTitleBarHiddenInset,
 		},
-		BackgroundColour: application.NewRGB(6, 7, 15),
+		BackgroundColour: windowBackground(true),
 		URL:              "/",
 		Hidden:           startInBackground,
 	})
+	// The system theme is only readable once the app is running.
+	matchSystemTheme := func(*application.ApplicationEvent) {
+		window.SetBackgroundColour(windowBackground(app.Env.IsDarkMode()))
+	}
+	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, matchSystemTheme)
+	app.Event.OnApplicationEvent(events.Common.ThemeChanged, matchSystemTheme)
 	window.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
 		window.Hide()
 		event.Cancel()
@@ -139,6 +145,15 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+}
+
+// windowBackground matches the page's --ink colour so the window does not flash
+// the wrong shade before the page paints. Keep in step with public/style.css.
+func windowBackground(dark bool) application.RGBA {
+	if dark {
+		return application.NewRGB(6, 7, 15)
+	}
+	return application.NewRGB(244, 245, 249)
 }
 
 func configureAutomaticUpdates(app *application.App) {
